@@ -6,15 +6,22 @@ const CLIENT_SECRET = process.env.LINKEDIN_CLIENT_SECRET || "";
 const REDIRECT_URI =
   process.env.LINKEDIN_REDIRECT_URI ||
   "http://localhost:5000/api/v1/integrations/linkedin/oauth/callback";
+// YYYYMM. LinkedIn retires each version about a year after release, so this needs a periodic bump.
+const API_VERSION = process.env.LINKEDIN_API_VERSION || "202611";
 
 export const isConfigured = () => Boolean(CLIENT_ID && CLIENT_SECRET);
 
-export function buildAuthUrl(founderId) {
+// `commentary` uses LinkedIn's "little text" format: reserved characters must be
+// backslash-escaped. A "#" that starts a hashtag is left alone so it still links.
+export const escapeCommentary = (text) =>
+  String(text).replace(/[\\|{}@[\]()<>*_~]|#(?![\p{L}\p{N}])/gu, "\\$&");
+
+export function buildAuthUrl(state) {
   const params = new URLSearchParams({
     response_type: "code",
     client_id: CLIENT_ID,
     redirect_uri: REDIRECT_URI,
-    state: String(founderId),
+    state,
     scope: "openid profile w_member_social",
   });
   return `https://www.linkedin.com/oauth/v2/authorization?${params}`;
@@ -68,12 +75,12 @@ export async function publishPost(founderId, text) {
     headers: {
       Authorization: `Bearer ${accessToken}`,
       "Content-Type": "application/json",
-      "LinkedIn-Version": "202408",
+      "LinkedIn-Version": API_VERSION,
       "X-Restli-Protocol-Version": "2.0.0",
     },
     body: JSON.stringify({
       author: personUrn,
-      commentary: text,
+      commentary: escapeCommentary(text),
       visibility: "PUBLIC",
       distribution: {
         feedDistribution: "MAIN_FEED",

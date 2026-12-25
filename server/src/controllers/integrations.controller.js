@@ -3,6 +3,7 @@ import ScheduledEmail from "../models/ScheduledEmail.js";
 import { verifyGmailCredentials, sendFounderEmail, sendFounderEmailSequence } from "../services/founderEmailService.js";
 import { verifyWhatsAppCredentials, sendWhatsAppMessage } from "../services/whatsappService.js";
 import * as linkedinService from "../services/linkedinService.js";
+import { issueState, consumeState, stateCookieOptions, STATE_COOKIE, STATE_TTL_MS } from "../services/linkedinOauthState.js";
 import { logger } from "../config/logger.js";
 
 // ─── Integrations CRUD ───────────────────────────────────────────────────────
@@ -256,21 +257,31 @@ export async function linkedInOAuthStart(req, res) {
     return res.status(400).json({ ok: false, configured: false, message: "LinkedIn OAuth is not configured on this server. Set LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET." });
   }
   const { founderId } = req.params;
-  const authUrl = linkedinService.buildAuthUrl(founderId);
+  const state = await issueState(founderId);
+  res.cookie(STATE_COOKIE, state, { ...stateCookieOptions(), maxAge: STATE_TTL_MS });
+  const authUrl = linkedinService.buildAuthUrl(state);
   return res.json({ success: true, data: { authUrl, configured: true } });
 }
 
 /** GET /integrations/linkedin/oauth/callback  (no requireAuth — browser redirect from LinkedIn) */
 export async function linkedInOAuthCallback(req, res) {
   const CLOSE_PAGE = "<html><body><script>window.close();</script></body></html>";
-  const { code, state: founderId, error } = req.query;
+  const { code, state, error } = req.query;
 
-  if (error || !code || !founderId) {
-    logger.warn("linkedin.oauth.callback.denied", { error, founderId });
+  if (error || !code || !state) {
+    logger.warn("linkedin.oauth.callback.denied", { error });
     return res.send(CLOSE_PAGE);
   }
 
+  let founderId = null;
   try {
+    founderId = await consumeState(state, req.cookies?.[STATE_COOKIE]);
+    if (!founderId) {
+      logger.warn("linkedin.oauth.callback.bad_state");
+      return res.status(400).send(CLOSE_PAGE);
+    }
+    res.clearCookie(STATE_COOKIE, stateCookieOptions());
+
     const tokens = await linkedinService.exchangeCode(code);
     const userInfo = await linkedinService.getUserInfo(tokens.access_token);
 

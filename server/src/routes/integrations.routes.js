@@ -1,6 +1,7 @@
 import { Router } from "express";
 import asyncHandler from "../utils/asyncHandler.js";
 import requireAuth from "../middleware/requireAuth.js";
+import requireSelfOrAdmin from "../middleware/requireSelfOrAdmin.js";
 import {
   listIntegrations,
   connectGmail,
@@ -20,27 +21,30 @@ import {
 } from "../controllers/integrations.controller.js";
 
 const integrationsRouter = Router();
+// Every founder-scoped route: the founder themselves or an admin. requireAuth alone
+// only proves someone is logged in, not that :founderId is theirs.
+const ownerOnly = [requireAuth, requireSelfOrAdmin("founderId")];
 
-integrationsRouter.get("/founders/:founderId/integrations", requireAuth, asyncHandler(listIntegrations));
-integrationsRouter.post("/founders/:founderId/integrations/gmail/connect", requireAuth, asyncHandler(connectGmail));
-integrationsRouter.delete("/founders/:founderId/integrations/gmail", requireAuth, asyncHandler(disconnectGmail));
-integrationsRouter.post("/founders/:founderId/integrations/email/send", requireAuth, asyncHandler(sendOutreachEmail));
-integrationsRouter.post("/founders/:founderId/integrations/email/sequence", requireAuth, asyncHandler(sendOutreachSequence));
-integrationsRouter.get("/founders/:founderId/integrations/email/history", requireAuth, asyncHandler(getEmailHistory));
+integrationsRouter.get("/founders/:founderId/integrations", ownerOnly, asyncHandler(listIntegrations));
+integrationsRouter.post("/founders/:founderId/integrations/gmail/connect", ownerOnly, asyncHandler(connectGmail));
+integrationsRouter.delete("/founders/:founderId/integrations/gmail", ownerOnly, asyncHandler(disconnectGmail));
+integrationsRouter.post("/founders/:founderId/integrations/email/send", ownerOnly, asyncHandler(sendOutreachEmail));
+integrationsRouter.post("/founders/:founderId/integrations/email/sequence", ownerOnly, asyncHandler(sendOutreachSequence));
+integrationsRouter.get("/founders/:founderId/integrations/email/history", ownerOnly, asyncHandler(getEmailHistory));
 
 // WhatsApp
-integrationsRouter.post("/founders/:founderId/integrations/whatsapp/connect", requireAuth, asyncHandler(connectWhatsApp));
-integrationsRouter.delete("/founders/:founderId/integrations/whatsapp", requireAuth, asyncHandler(disconnectWhatsApp));
-integrationsRouter.post("/founders/:founderId/integrations/whatsapp/send", requireAuth, asyncHandler(sendWhatsAppOutreach));
+integrationsRouter.post("/founders/:founderId/integrations/whatsapp/connect", ownerOnly, asyncHandler(connectWhatsApp));
+integrationsRouter.delete("/founders/:founderId/integrations/whatsapp", ownerOnly, asyncHandler(disconnectWhatsApp));
+integrationsRouter.post("/founders/:founderId/integrations/whatsapp/send", ownerOnly, asyncHandler(sendWhatsAppOutreach));
 
 // Social profiles (Instagram, Facebook) — manual / copy mode
-integrationsRouter.post("/founders/:founderId/integrations/social/connect", requireAuth, asyncHandler(connectSocial));
-integrationsRouter.delete("/founders/:founderId/integrations/social/:type", requireAuth, asyncHandler(disconnectSocial));
+integrationsRouter.post("/founders/:founderId/integrations/social/connect", ownerOnly, asyncHandler(connectSocial));
+integrationsRouter.delete("/founders/:founderId/integrations/social/:type", ownerOnly, asyncHandler(disconnectSocial));
 
 // LinkedIn — real OAuth posting
-integrationsRouter.get("/founders/:founderId/integrations/linkedin/oauth/start", requireAuth, asyncHandler(linkedInOAuthStart));
+integrationsRouter.get("/founders/:founderId/integrations/linkedin/oauth/start", ownerOnly, asyncHandler(linkedInOAuthStart));
 integrationsRouter.get("/integrations/linkedin/oauth/callback", asyncHandler(linkedInOAuthCallback));
-integrationsRouter.post("/founders/:founderId/integrations/linkedin/post", requireAuth, asyncHandler(postToLinkedIn));
-integrationsRouter.delete("/founders/:founderId/integrations/linkedin", requireAuth, asyncHandler(disconnectLinkedIn));
+integrationsRouter.post("/founders/:founderId/integrations/linkedin/post", ownerOnly, asyncHandler(postToLinkedIn));
+integrationsRouter.delete("/founders/:founderId/integrations/linkedin", ownerOnly, asyncHandler(disconnectLinkedIn));
 
 export default integrationsRouter;
